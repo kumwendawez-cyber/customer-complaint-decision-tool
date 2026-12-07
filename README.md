@@ -1,142 +1,99 @@
-# Customer Complaint Prioritization and Resolution Decision-Support Tool (Week 11)
+# Customer Complaint Prioritization and Resolution Decision-Support Tool
 
-Course AA-5960-02 · Srinivas Chary Kasoju and Wezzie Kumwenda · Decision-maker: Customer Complaints Manager
+**Team:** Srinivas Chary Kasoju and Wezzie Kumwenda  
+**Course:** AA-5960-02 Master's Research Project  
+**Purpose:** Manager-facing decision support for complaint escalation review and routing-change review.
 
-The tool estimates two risks per complaint to help the manager decide where to look first:
+## Submission contents
 
-| KPI | Target | Review threshold |
-|---|---|---|
-| Escalation Risk | `actual_escalation` = 1 | 35% |
-| Routing Change Risk | final department ≠ recommended department | 50% |
+- `Code/` — Streamlit application, modeling pipeline, training, data-generation, and validation scripts.
+- `Data/` — SQLite database and CSV exports for all nine persisted tables.
+- `models/` — final trained model artifact and evaluation metrics generated from the submitted data.
+- `Validation/` — validation matrix, database validation summary, evidence index, and external user-testing record.
+- `Documentation/` — data-generation/validation report, data dictionary, final report copy, and team contribution summary.
+- `requirements.txt` — Python dependencies.
 
-It supports, and never replaces, the manager's judgment.
-   ## Version history
-   - **Week_10/**: original Week 10 submission, unchanged.
-   - **Main folder (Week 11)**: updated application and evaluation (chronological split, baselines, error analysis, Random Forest and Balanced Logistic comparison, what-if comparison with input checks, reliability tab) and the revised report.
+## Data provenance and responsible use
 
-## Folder contents
+The complaint-level source information comes from the U.S. Consumer Financial Protection Bureau (CFPB) Consumer Complaint Database. The project scope contains 14,677 credit-card complaint records from September 2023 through September 2026.
 
-| File | Purpose |
-|---|---|
-| `app.py` | Streamlit application (4 tabs: review, what-if, reliability, data/method) |
-| `app_utils.py` | Predictions, individual explanations, input validation, automatic summary |
-| `pipeline.py` | Data preparation, predictors, model definitions, metrics |
-| `train.py` | Compares models on 2025 data, trains the final models, runs the 2026 test, writes `models/` |
-| `models/` | `final_models.joblib` and `metrics.json` (created by `train.py`) |
-| `Data/` | CSV input files (see "Data access") |
-| `requirements.txt` | Dependencies |
+The public CFPB data does not contain the internal operational fields needed for the prototype. Customer identifiers/types, workload, capacity, internal predictions, manager decisions, events, escalation outcomes, final departments, resolution time, and handling cost were synthetically generated for academic use with a fixed random seed of 42. These synthetic values are internally validated but are not real bank operating records and should not be interpreted as evidence of actual institutional behavior.
 
-## Setup
+The submission does not contain private banking records, passwords, API keys, or confidential customer information.
 
-```bash
-python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-# put the five CSV files in ./Data (see below)
-python train.py            # ~1 minute; recreates models/ (required if your scikit-learn version differs)
-streamlit run app.py
-```
+## Environment
 
-To keep the data elsewhere, set `COMPLAINT_DATA_DIR=/path/to/folder` before running either command.
+Recommended: Python 3.10+.
 
-## Data access
-
-## Synthetic Data Generation and Validation
-
-### 1. Original Source Data
-
-The project uses complaint information from the Consumer Financial Protection Bureau (CFPB) Consumer Complaint Database.
-
-The original CFPB CSV file is the input to the data-generation script. It is different from the five generated application CSV files stored in the `Data/` folder.
-
-The generator uses the original complaint records and creates synthetic operational information for the decision-support simulation.
-
-### 2. Generate the Synthetic Database
-
-Required Python packages are listed in `requirements.txt`.
-
-Run the generator using the path to the original CFPB CSV file:
+Install dependencies from the project root:
 
 ```bash
-python generate_dataset.py "path/to/cfpb_complaints_raw.csv"
+python -m pip install -r requirements.txt
 ```
 
-The generator creates synthetic customer records, complaint timestamps, department capacity, decision context, predictions, manager decisions, workflow events, and outcomes.
+## Reproduce the principal reported model outputs
 
-The random seed is fixed to support reproducibility.
+The final processed datasets needed for the reported models are already included in `Data/`.
 
-### 3. Generated Files
-
-The generator creates:
-
-- `customer_complaints.db` – SQLite database containing nine related tables.
-- `database_schema.sql` – SQL database structure.
-- `database_validation_summary.txt` – Database validation summary.
-- `customer_complaints_project/` – CSV exports of all nine database tables and the main database files.
-- `customer_complaints_project_complete.zip` – Complete export package.
-
-The five CSV files in `Data/` are the application inputs. They should not be confused with the original CFPB source file.
-
-### 4. Independent Data Validation
-
-The project includes a separate validation script, `validate_data.py`, to check database integrity and logical consistency.
-
-Run:
+From the project root:
 
 ```bash
-python validate_data.py customer_complaints.db
+python Code/train.py
 ```
 
-The independent validation completed 24 checks with zero failures on the generated database.
+This creates:
 
-Checks include:
+- `models/final_models.joblib`
+- `models/metrics.json`
 
-- Required tables and SQLite database integrity.
-- Primary-key and foreign-key consistency.
-- Complaint-level record counts.
-- Complaint, prediction, and decision timestamps.
-- Workflow event chronology and status consistency.
-- Escalation and resolution consistency.
-- Final department and resolution-time consistency.
-- Historical capacity availability.
-- Prediction probability ranges and nonnegative values.
+The principal expected final-test results are approximately:
 
-### 5. Data Limitations
+| KPI | Accuracy | Precision | Recall | F1 | ROC-AUC | Threshold |
+|---|---:|---:|---:|---:|---:|---:|
+| Escalation Risk | 55.53% | 51.12% | 86.31% | 64.21% | 0.644 | 0.35 |
+| Routing Change Risk | 62.79% | 65.13% | 80.74% | 72.10% | 0.658 | 0.50 |
 
-The project combines CFPB complaint information with synthetic operational and outcome variables. Customer identifiers, staffing, workload, capacity, predictions, manager decisions, workflow events, resolution times, and handling costs are simulated.
+Small differences can occur if dependency versions differ substantially.
 
-Complaint narratives were not available in the source data and were retained as missing rather than artificially generated.
+## Run database validation
 
-The dataset is designed for an academic decision-support prototype. Its validation demonstrates structural and logical consistency, not independent real-world statistical validity or operational performance.
+```bash
+python Code/validate_data.py Data/customer_complaints.db
+```
 
-## How the data is split (chronological, by `date_received` year)
+The submitted validation summary reports zero critical database errors.
 
-| Stage | Years | Rows (escalation / routing) | Used for |
-|---|---|---|---|
-| Training | 2023–2024 | 5,495 / 5,495 | Fit models for comparison |
-| Development | 2025 | 4,897 / 4,897 | Compare Logistic, Balanced Logistic, Random Forest; choose the model |
-| Final training | 2023–2025 | 10,392 / 10,392 | Refit the retained model |
-| Final test | 2026 | 4,284 / 4,281 | Evaluated once; never used for selection or thresholds |
+## Run the Streamlit prototype
 
-A time-based split is used because the tool predicts for future complaints from past ones; a random split would leak future information.
-The 35% and 50% thresholds were fixed before the 2026 evaluation.
+After the model files exist:
 
-## Predictors and leakage
+```bash
+streamlit run Code/app.py
+```
 
-Escalation: prior complaint count, known financial impact, current workload, available capacity, earlier escalation score, issue, submission channel, predicted urgency.
-Routing: the same plus recommended department.
-`actual_escalation` and `final_department_id` are used only to build targets. The earlier escalation score, predicted urgency and recommended department come from `predictions.csv` (`complaint_model_v1`), stamped a median of 2.7 minutes (max 5) after the complaint arrived and on or before the close date for all closed complaints.
+The application includes:
+1. Review a complaint
+2. What-if comparison
+3. Model reliability
+4. Data and method
 
-## Results (2026 final test)
+The predictions are intended to support manager review, not replace managerial judgment.
 
-| KPI | Model | Accuracy | Precision | Recall | F1 | ROC-AUC |
-|---|---|---|---|---|---|---|
-| Escalation | Majority baseline | 0.538 | 0.000 | 0.000 | 0.000 | 0.500 |
-| Escalation | Logistic Regression | 0.555 | 0.511 | 0.863 | 0.642 | 0.644 |
-| Routing | Majority baseline | 0.595 | 0.595 | 1.000 | 0.746 | 0.500 |
-| Routing | Logistic Regression | 0.628 | 0.651 | 0.807 | 0.721 | 0.658 |
+## Reproducing the synthetic database from the raw CFPB export
 
-Model comparison on 2025 development data is in `models/metrics.json` and in the app (tab 3). Logistic Regression was retained over Balanced Logistic Regression and Random Forest.
+`Code/generate_dataset.py` contains the data-generation logic and uses random seed 42. The original raw CFPB export is not duplicated in this package because the final processed database and all nine table exports needed to reproduce the reported analyses are already included. The CFPB source is public and is documented in the project report and data documentation.
 
-## Known limitations
+If the exact raw export used by the team is available, run the generation script with that file according to the data-generation documentation.
 
-Moderate predictive ability (ROC-AUC about 0.64–0.66); many false positives; Escalation Risk relies mainly on an earlier model's score; workload and capacity have very little influence; some data is synthetic; no confidence intervals; what-if results are model-based, not causal.
+## Repository source
+
+Project code was organized from the team repository:
+`kumwendawez-cyber/customer-complaint-decision-tool`
+
+## Important limitations
+
+- Operational and outcome variables are synthetic.
+- The project focuses on credit-card complaints.
+- 2023 and 2026 are partial years.
+- Model discrimination is moderate; predictions should be used for screening/review rather than automatic decisions.
+- What-if results show changes in model predictions, not causal effects.
